@@ -1,7 +1,7 @@
 # Three-node point-to-point network with duplex links.
 set ns [new Simulator]
-set traceFile [open lab1.tr w]
-set namFile [open lab1.nam w]
+set traceFile [open out.tr w]
+set namFile [open out.nam w]
 $ns trace-all $traceFile
 $ns namtrace-all $namFile
 
@@ -29,7 +29,7 @@ proc finish {} {
     close $traceFile
     close $namFile
 
-    set trace [open lab1.tr r]
+    set trace [open out.tr r]
     set drops 0
     while {[gets $trace line] >= 0} {
         if {[regexp {^d[ \t]} $line]} {
@@ -38,6 +38,7 @@ proc finish {} {
     }
     close $trace
     puts "Packets dropped: $drops"
+    catch {exec nam out.nam &}
     exit 0
 }
 
