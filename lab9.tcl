@@ -1,82 +1,35 @@
-# Program 9: go-back-n
-# NS-2 scheduler model: DATA and ACK each take 10 ms.
-# Frame 2 is deliberately lost on its first transmission.
+# Go-Back-N Protocol
 set ns [new Simulator]
-set window 3
-set total 6
-set delay 0.01
-set timeout 0.05
-set base 0
-set next 0
-set expected 0
-set transmissions 0
-set timerId 0
+set nf [open out.nam w]
+$ns namtrace-all $nf
+set tf [open out.tr w]
+$ns trace-all $tf
 
-proc fillWindow {} {
-    global base next window total
-    while {$next < $total && $next < $base + $window} {
-        sendFrame $next
-        incr next
-    }
+set n0 [$ns node]
+set n1 [$ns node]
+$ns duplex-link $n0 $n1 1Mb 10ms DropTail
+
+set tcp [new Agent/TCP]
+$tcp set window_ 5
+$ns attach-agent $n0 $tcp
+
+set sink [new Agent/TCPSink]
+$ns attach-agent $n1 $sink
+$ns connect $tcp $sink
+
+set ftp [new Application/FTP]
+$ftp attach-agent $tcp
+
+proc finish {} {
+    global ns nf tf
+    $ns flush-trace
+    close $nf
+    close $tf
+    exec nam out.nam &
+    exit 0
 }
 
-proc sendFrame {seq} {
-    global ns delay transmissions attempts
-    incr transmissions
-    set attempt [incr attempts($seq)]
-    puts "SEND $seq (attempt $attempt)"
-    if {$seq == 2 && $attempt == 1} {
-        puts "LOST $seq"
-    } else {
-        $ns at [expr {[$ns now] + $delay}] [list receiveFrame $seq]
-    }
-}
-
-proc receiveFrame {seq} {
-    global ns delay expected
-    if {$seq == $expected} {
-        puts "DELIVER $seq"
-        incr expected
-    } else {
-        puts "DISCARD $seq (expected $expected)"
-    }
-    $ns at [expr {[$ns now] + $delay}] [list receiveAck $expected]
-}
-
-proc receiveAck {ack} {
-    global ns base total transmissions
-    puts "ACK next expected $ack"
-    if {$ack <= $base} {
-        return
-    }
-    set base $ack
-    if {$base == $total} {
-        puts [format "Delivered %d frames in %.0f ms, %d transmissions" \
-            $total [expr {1000 * [$ns now]}] $transmissions]
-        exit 0
-    }
-    fillWindow
-    startTimer
-}
-
-proc startTimer {} {
-    global ns timeout timerId
-    incr timerId
-    $ns at [expr {[$ns now] + $timeout}] [list timedOut $timerId]
-}
-
-proc timedOut {id} {
-    global timerId base next
-    if {$id != $timerId} {
-        return
-    }
-    puts "TIMEOUT: resend outstanding frames starting at $base"
-    for {set seq $base} {$seq < $next} {incr seq} {
-        sendFrame $seq
-    }
-    startTimer
-}
-
-$ns at 0.0 fillWindow
-$ns at 0.0 startTimer
+$ns at 0.5 "$ftp start"
+$ns at 4.0 "$ftp stop"
+$ns at 5.0 "finish"
 $ns run
