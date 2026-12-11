@@ -1,49 +1,48 @@
-# Six-node network and packet drops due to congestion
+# Ethernet LAN using n nodes
 set ns [new Simulator]
 set nf [open out.nam w]
 $ns namtrace-all $nf
-set tr [open out.tr w]
-$ns trace-all $tr
+set tf [open out.tr w]
+$ns trace-all $tf
 
 set n0 [$ns node]
 set n1 [$ns node]
 set n2 [$ns node]
 set n3 [$ns node]
 set n4 [$ns node]
-set n5 [$ns node]
 
-$ns queue-limit $n0 $n1 5
-$ns queue-limit $n1 $n2 5
-$ns queue-limit $n2 $n3 5
-$ns queue-limit $n3 $n4 5
-$ns queue-limit $n4 $n5 5
-$ns queue-limit $n5 $n0 5
+$ns make-lan "$n0 $n1 $n2 $n3 $n4" 10Mb 10ms LL Queue/DropTail Mac/802_3 Channel
 
-set udp0 [new Agent/UDP]
-$ns attach-agent $n0 $udp0
+set tcp1 [new Agent/TCP]
+$ns attach-agent $n0 $tcp1
+set sink1 [new Agent/TCPSink]
+$ns attach-agent $n3 $sink2
+$ns connect $tcp1 $sink1
 
-# Null agent
-set null0 [new Agent/Null]
-$ns attach-agent $n3 $null0
-$ns connect $udp0 $null0
+set ftp1 [new Application/FTP]
+$ftp1 attach-agent $tcp1
 
-# CBR traffic
-set cbr0 [new Application/Traffic/CBR]
-$cbr0 set packetSize_ 512
-$cbr0 set interval_ 0.01
-$cbr0 attach-agent $udp0
+set tcp2 [new Agent/TCP]
+$ns attach-agent $n1 $tcp2
+set sink2 [new Agent/TCPSink]
+$ns attach-agent $n4 $sink2
+$ns connect $tcp2 $sink2
 
-# Start and stop
-$ns at 0.5 "$cbr0 start"
-$ns at 4.5 "$cbr0 stop"
-$ns at 5.0 "finish"
+set ftp2 [new Application/FTP]
+$ftp2 attach-agent $tcp2
 
 proc finish {} {
-    global ns nf tr
+    global ns nf tf
     $ns flush-trace
     close $nf
-    close $tr
+    close $tf
+    exec nam out.nam &
     exit 0
 }
 
+$ns at 0.5 "$ftp1 start"
+$ns at 1.0 "$ftp2 start"
+$ns at 4.0 "$ftp1 stop"
+$ns at 4.5 "$ftp2 stop"
+$ns at 5.0 "finish"
 $ns run
